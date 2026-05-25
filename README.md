@@ -74,10 +74,11 @@ pool of keys and forwards requests upstream:
 ## 🚀 Quickstart
 
 ```bash
-git clone https://github.com/<your-user>/OpenModel.git
+git clone https://github.com/Naeaerc20/OpenModel.git
 cd OpenModel
 ./setup.sh
-# 🔑 Paste your Claude keys, then your GPT keys, choose a port — you're up.
+# 🔑 Paste your freemodel token (works for both Claude and GPT/Codex),
+#    optionally add more tokens for rotation, pick a port — you're up.
 ```
 
 🌐 Open <http://localhost:9090> (or whichever port you picked).

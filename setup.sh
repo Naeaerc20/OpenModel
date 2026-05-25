@@ -52,48 +52,65 @@ fi
 # ─── 2. data dirs ───────────────────────────────────────────────────
 mkdir -p data/proxy-claude data/proxy-codex data/claude-home
 
-# ─── 3. API keys per provider ───────────────────────────────────────
-prompt_keys_for() {
-  local provider="$1"   # claude | codex
-  local label="$2"      # human label
-  local file="data/proxy-${provider}/keys.txt"
-  section "${label} API keys → ${file}"
-  if [[ -s "$file" ]]; then
-    local existing
-    existing=$(grep -cE '^[^#[:space:]].*$' "$file" || true)
-    ok "Found ${existing} existing key(s)."
-    ask "Replace them? [y/N]"
-    read -r ans
-    if [[ ! "${ans:-N}" =~ ^[yY] ]]; then
-      return 0
-    fi
+# ─── 3. API keys ────────────────────────────────────────────────────
+# freemodel issues a single token that works for both Claude
+# (cc.freemodel.dev) and GPT/Codex (api.freemodel.dev). Ask once,
+# then optionally collect additional tokens before writing them to
+# both providers' keys.txt files.
+CLAUDE_FILE="data/proxy-claude/keys.txt"
+CODEX_FILE="data/proxy-codex/keys.txt"
+
+section "freemodel API keys"
+hint "Your freemodel token works for both Claude and GPT/Codex."
+hint "It will be written to ${CLAUDE_FILE} and ${CODEX_FILE}."
+
+if [[ -s "$CLAUDE_FILE" || -s "$CODEX_FILE" ]]; then
+  existing_claude=$(grep -cE '^[^#[:space:]].*$' "$CLAUDE_FILE" 2>/dev/null || echo 0)
+  existing_codex=$(grep -cE '^[^#[:space:]].*$' "$CODEX_FILE" 2>/dev/null || echo 0)
+  ok "Found existing key(s): claude=${existing_claude}, codex=${existing_codex}."
+  ask "Replace them? [y/N]"
+  read -r ans
+  replace="${ans:-N}"
+else
+  replace="y"
+fi
+
+if [[ "$replace" =~ ^[yY] ]]; then
+  TMP_KEYS="$(mktemp)"
+  trap 'rm -f "$TMP_KEYS"' EXIT
+
+  ask "freemodel token>"
+  read -r first_key
+  if [[ -n "$first_key" && ! "$first_key" =~ ^# ]]; then
+    printf '%s\n' "$first_key" >> "$TMP_KEYS"
   fi
-  hint "Paste one ${label} key per line. Empty line = done. Lines starting with '#' are ignored."
-  hint "You can also skip a provider by pressing Enter without typing anything."
-  : > "$file"
-  chmod 600 "$file"
+
   while true; do
-    ask "${label} key>"
-    read -r line || break
-    [[ -z "$line" ]] && break
-    [[ "$line" =~ ^# ]] && continue
-    printf '%s\n' "$line" >> "$file"
+    ask "Add another token? [y/N]"
+    read -r more
+    [[ ! "${more:-N}" =~ ^[yY] ]] && break
+    ask "freemodel token>"
+    read -r extra_key
+    [[ -z "$extra_key" ]] && continue
+    [[ "$extra_key" =~ ^# ]] && continue
+    printf '%s\n' "$extra_key" >> "$TMP_KEYS"
   done
-  local count
-  count=$(grep -cE '^[^#[:space:]].*$' "$file" || true)
+
+  count=$(grep -cE '^[^#[:space:]].*$' "$TMP_KEYS" || true)
   if [[ "$count" -lt 1 ]]; then
-    warn "No ${label} keys captured. ${label} model will be unavailable until you add some."
-    rm -f "$file"
-  else
-    ok "Stored ${count} ${label} key(s) (chmod 600)."
+    err "No tokens provided. Re-run setup.sh."
+    exit 1
   fi
-}
 
-prompt_keys_for claude "Claude (Anthropic via cc.freemodel.dev)"
-prompt_keys_for codex  "GPT/Codex (OpenAI via api.freemodel.dev)"
+  install -m 600 "$TMP_KEYS" "$CLAUDE_FILE"
+  install -m 600 "$TMP_KEYS" "$CODEX_FILE"
+  rm -f "$TMP_KEYS"
+  trap - EXIT
+  ok "Stored ${count} token(s) for both providers (chmod 600)."
+fi
 
-if [[ ! -s data/proxy-claude/keys.txt && ! -s data/proxy-codex/keys.txt ]]; then
-  err "No keys provided for either provider. Re-run setup.sh."
+if [[ ! -s "$CLAUDE_FILE" || ! -s "$CODEX_FILE" ]]; then
+  err "Missing keys file for one or both providers. Re-run setup.sh."
   exit 1
 fi
 
