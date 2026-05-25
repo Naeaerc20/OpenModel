@@ -1,0 +1,79 @@
+services:
+  proxy-claude:
+    build: ./proxy
+    image: openmodel-proxy:latest
+    container_name: oma-proxy-claude
+    restart: unless-stopped
+    environment:
+      FREEMODEL_LABEL: "claude-rotate"
+      FREEMODEL_UPSTREAM: "${CLAUDE_UPSTREAM_URL:-https://cc.freemodel.dev}"
+      FREEMODEL_PROXY_PORT: "8789"
+      FREEMODEL_KEYS_FILE: "/data/keys.txt"
+      FREEMODEL_STATE_FILE: "/data/state.json"
+      FREEMODEL_ROTATE_STATUSES: "${CLAUDE_ROTATE_STATUSES:-401,402}"
+    volumes:
+      - ./data/proxy-claude:/data
+    networks:
+      - oma
+    expose:
+      - "8789"
+
+  proxy-codex:
+    build: ./proxy
+    image: openmodel-proxy:latest
+    container_name: oma-proxy-codex
+    restart: unless-stopped
+    environment:
+      FREEMODEL_LABEL: "codex-rotate"
+      FREEMODEL_UPSTREAM: "${CODEX_UPSTREAM_URL:-https://api.freemodel.dev}"
+      FREEMODEL_PROXY_PORT: "8787"
+      FREEMODEL_KEYS_FILE: "/data/keys.txt"
+      FREEMODEL_STATE_FILE: "/data/state.json"
+      FREEMODEL_ROTATE_STATUSES: "${CODEX_ROTATE_STATUSES:-401,402,429}"
+    volumes:
+      - ./data/proxy-codex:/data
+    networks:
+      - oma
+    expose:
+      - "8787"
+
+  app:
+    build: ./app
+    image: openmodel-app:latest
+    container_name: oma-app
+    restart: unless-stopped
+    depends_on:
+      proxy-claude:
+        condition: service_healthy
+      proxy-codex:
+        condition: service_healthy
+    user: "1000:1000"
+    environment:
+      PORT: "9090"
+      # Anthropic / Claude CLI path
+      ANTHROPIC_BASE_URL: "http://proxy-claude:8789"
+      ANTHROPIC_API_KEY: "openmodel-claude-rotate"
+      CLAUDE_MODEL: "${CLAUDE_MODEL:-opus}"
+      # OpenAI / Codex HTTP path
+      OPENAI_BASE_URL: "http://proxy-codex:8787"
+      OPENAI_API_KEY: "openmodel-codex-rotate"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-5.5}"
+      # Mount paths so the admin endpoints can rewrite the keys files
+      KEYS_DIR_CLAUDE: "/data/proxy-claude"
+      KEYS_DIR_CODEX: "/data/proxy-codex"
+      ADMIN_TOKEN: "${ADMIN_TOKEN:-}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      HOME: "/home/claude"
+    ports:
+      - "${UI_PORT:-9090}:9090"
+    volumes:
+      - ./data/claude-home:/home/claude/.claude
+      # Read-write so the admin Keys panel can update both keys files.
+      - ./data/proxy-claude:/data/proxy-claude
+      - ./data/proxy-codex:/data/proxy-codex
+    networks:
+      - oma
+
+networks:
+  oma:
+    driver: bridge

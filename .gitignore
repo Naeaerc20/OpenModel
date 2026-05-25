@@ -1,0 +1,25 @@
+# OpenModel — keys and ephemeral state must never be committed.
+data/proxy-claude/keys.txt
+data/proxy-claude/keys.txt.tmp
+data/proxy-claude/state.json
+data/proxy-codex/keys.txt
+data/proxy-codex/keys.txt.tmp
+data/proxy-codex/state.json
+data/claude-home/
+.env
+
+# Docker
+*.tmp
+
+# Editors
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/
